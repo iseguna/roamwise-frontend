@@ -163,6 +163,10 @@
     mauritania:'Richat Structure', morocco:'Hassan II Mosque', tunisia:'Amphitheatre of El Jem'
   };
   const destinationImageCache = new Map();
+  const featuredPhotoFiles = {
+    morocco: 'File:Chefchaouen-blue-city-during-thesunset.jpg',
+    spain: 'File:View of Sagrada Familia 2026 corrected.jpg'
+  };
   function destinationPhoto(guide) {
     const ids = {spain:'photo-1539037116277-4db20889f2d4', portugal:'photo-1555881400-74d7acaacd8b',
       morocco:'photo-1539020140153-e479b8c22e70', malta:'photo-1514222134-b57cbb8ce073',
@@ -183,6 +187,23 @@
     const task = (async () => {
       const clean = value => value ? String(value.value || '').replace(/<[^>]*>/g,' ')
         .replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').trim() : '';
+      const featuredTitle = featuredPhotoFiles[slug];
+      if (featuredTitle) {
+        try {
+          const params = new URLSearchParams({action:'query',format:'json',origin:'*',prop:'imageinfo',titles:featuredTitle,iiprop:'url|extmetadata',iiurlwidth:'1600'});
+          const response = await fetch('https://commons.wikimedia.org/w/api.php?' + params.toString());
+          if (response.ok) {
+            const result = await response.json();
+            const page = Object.values(result.query && result.query.pages || {}).find(item => item.imageinfo && item.imageinfo[0] && item.imageinfo[0].thumburl && item.imageinfo[0].descriptionurl);
+            if (page) {
+              const info = page.imageinfo[0], meta = info.extmetadata || {};
+              return {url:info.thumburl,pageUrl:info.descriptionurl,author:clean(meta.Artist)||clean(meta.Credit)||'Wikimedia Commons contributor',license:clean(meta.LicenseShortName)||'See file page for licence',subject:landmark};
+            }
+          }
+        } catch (error) {
+          console.warn('[Roamwise] Featured Commons photo lookup failed for ' + (guide.country || slug), error);
+        }
+      }
       const searches = [landmark, landmark + ' ' + (guide.country || '')];
       for (const searchTerm of searches) {
         try {
