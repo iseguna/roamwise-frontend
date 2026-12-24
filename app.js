@@ -160,12 +160,12 @@
     sweden:'Gamla stan', switzerland:'Matterhorn', 'united-kingdom':'Tower Bridge',
     turkey:'Hagia Sophia', turkiye:'Hagia Sophia', 'türkiye':'Hagia Sophia',
     algeria:'Casbah of Algiers', egypt:'Great Pyramid of Giza', libya:'Leptis Magna',
-    mauritania:'Richat Structure', morocco:'Hassan II Mosque', tunisia:'Amphitheatre of El Jem'
+    mauritania:'Richat Structure', morocco:'Colourful blue alleyway in Chefchaouen', tunisia:'Amphitheatre of El Jem'
   };
   const destinationImageCache = new Map();
   const featuredPhotoFiles = {
-    morocco: 'File:Chefchaouen-blue-city-during-thesunset.jpg',
-    spain: 'File:View of Sagrada Familia 2026 corrected.jpg'
+    morocco: 'File:Blue alley in Chfchaouen.jpg',
+    spain: 'File:Sagrada Familia, December 2025, Day.jpg'
   };
   function destinationPhoto(guide) {
     const ids = {spain:'photo-1539037116277-4db20889f2d4', portugal:'photo-1555881400-74d7acaacd8b',
