@@ -680,6 +680,7 @@
     const pages={guides:guidesPage,guide:guidePage,leaderboard:leaderboardPage,'route-reviews':routeReviewsPage,account:accountPage,admin:adminPage,support:supportPage,planner:plannerPage,contact:contactPage,forum:forumPage,thread:forumThreadPage,report:reportPage,sitemap:sitemapPage,privacy:privacyPage,terms:termsPage,cookies:cookiesPage,disclaimer:disclaimerPage,'community-guidelines':communityGuidelinesPage};
     const page=(pages[state.page]||homePage)();
     app.innerHTML = `<a class="skip-link" href="#main-content">Skip to content</a>${header()}<main id="main-content" tabindex="-1">${page}</main>${footer()}${renderModal()}<div id="print-report" class="report-print"></div>`;
+    applyDestinationPhotos();
     if(state.page==='guide'&&state.slug&&!state.costDatasets.some(item=>item.countrySlug===state.slug))loadPublicCountryCosts(state.slug);
     if(state.page==='planner'&&state.user&&userHasFullAccess()){const slug=state.plannerPrefill||state.guides[0]?.slug;if(slug&&!state.costDatasets.some(item=>item.countrySlug===slug))loadPublishedCosts(slug);}
     const pageTitles={home:'Roamwise — Go further. Spend less.',guides:'Country guides · Roamwise',forum:'Backpacker community · Roamwise',contact:'Contact · Roamwise',privacy:'Privacy notice · Roamwise',terms:'Terms of use · Roamwise',cookies:'Cookie policy · Roamwise',disclaimer:'Travel disclaimer · Roamwise',sitemap:'Site map · Roamwise',leaderboard:'Traveller leaderboard · Roamwise','route-reviews':'Route reviews · Roamwise'};
