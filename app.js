@@ -156,7 +156,7 @@
     malta:'Valletta', montenegro:'Bay of Kotor', netherlands:'Kinderdijk',
     'north-macedonia':'Church of St. John at Kaneo', norway:'Geirangerfjord', poland:'Wawel Castle',
     portugal:'Belém Tower', romania:'Bran Castle', serbia:'Belgrade Fortress',
-    slovakia:'Bratislava Castle', slovenia:'Lake Bled', spain:'Sagrada Família',
+    slovakia:'Bratislava Castle', slovenia:'Lake Bled', spain:'Sagrada Família 2026 completed exterior towers no construction crane',
     sweden:'Gamla stan', switzerland:'Matterhorn', 'united-kingdom':'Tower Bridge',
     turkey:'Hagia Sophia', turkiye:'Hagia Sophia', 'türkiye':'Hagia Sophia',
     algeria:'Casbah of Algiers', egypt:'Great Pyramid of Giza', libya:'Leptis Magna',
