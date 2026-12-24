@@ -147,7 +147,7 @@
   }
 
   const destinationArticles = {
-    albania:'Berat', andorra:'Grandvalira', austria:'Schönbrunn Palace', belgium:'Grand Place',
+    albania:'Berat Castle', andorra:'Grandvalira', austria:'Schönbrunn Palace', belgium:'Grand Place',
     'bosnia-and-herzegovina':'Stari Most', bulgaria:'Rila Monastery', croatia:'Dubrovnik',
     czechia:'Charles Bridge', denmark:'Nyhavn', estonia:'Tallinn Old Town', finland:'Helsinki Cathedral',
     france:'Eiffel Tower', germany:'Neuschwanstein Castle', greece:'Acropolis of Athens',
@@ -158,9 +158,9 @@
     portugal:'Belém Tower', romania:'Bran Castle', serbia:'Belgrade Fortress',
     slovakia:'Bratislava Castle', slovenia:'Lake Bled', spain:'Sagrada Família',
     sweden:'Gamla stan', switzerland:'Matterhorn', 'united-kingdom':'Tower Bridge',
-    turkey:'Hagia Sophia', türkiye:'Hagia Sophia', algeria:'Casbah of Algiers',
-    egypt:'Great Pyramid of Giza', libya:'Leptis Magna', mauritania:'Richat Structure',
-    morocco:'Hassan II Mosque', tunisia:'Amphitheatre of El Jem'
+    turkey:'Hagia Sophia', turkiye:'Hagia Sophia', 'türkiye':'Hagia Sophia',
+    algeria:'Casbah of Algiers', egypt:'Great Pyramid of Giza', libya:'Leptis Magna',
+    mauritania:'Richat Structure', morocco:'Hassan II Mosque', tunisia:'Amphitheatre of El Jem'
   };
   const destinationImageCache = new Map();
   function destinationPhoto(guide) {
@@ -171,33 +171,50 @@
     const id = ids[guide.slug] || 'photo-1500530855697-b586d89ba3ee';
     return 'https://images.unsplash.com/' + id + '?auto=format&fit=crop&w=1200&q=85';
   }
+  function normalizedGuideSlug(guide) {
+    return String(guide && guide.slug || '').toLowerCase().normalize('NFD')
+      .replace(/[\\u0300-\\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+  }
   async function resolveDestinationPhoto(guide) {
-    if (!guide || !guide.slug || !destinationArticles[guide.slug]) return null;
-    if (destinationImageCache.has(guide.slug)) return destinationImageCache.get(guide.slug);
+    const slug = normalizedGuideSlug(guide);
+    const landmark = destinationArticles[slug] || destinationArticles[String(guide && guide.slug || '').toLowerCase()];
+    if (!guide || !slug || !landmark) return null;
+    if (destinationImageCache.has(slug)) return destinationImageCache.get(slug);
     const task = (async () => {
-      try {
-        const url = 'https://en.wikipedia.org/api/rest_v1/page/summary/' + encodeURIComponent(destinationArticles[guide.slug]);
-        const response = await fetch(url, {headers:{Accept:'application/json'}});
-        if (!response.ok) throw new Error('Article lookup failed');
-        const article = await response.json();
-        if (!article.thumbnail || !article.thumbnail.source) throw new Error('No landmark thumbnail');
-        const fileName = decodeURIComponent(article.thumbnail.source.split('/').pop().split('?')[0]);
-        const params = new URLSearchParams({action:'query',format:'json',origin:'*',prop:'imageinfo',titles:'File:' + fileName,iiprop:'url|extmetadata'});
-        const metaResponse = await fetch('https://commons.wikimedia.org/w/api.php?' + params.toString());
-        if (!metaResponse.ok) throw new Error('Commons metadata lookup failed');
-        const result = await metaResponse.json();
-        const page = Object.values(result.query.pages || {})[0];
-        const info = page && page.imageinfo && page.imageinfo[0];
-        if (!info || !info.thumburl || !info.descriptionurl) throw new Error('No attributed image');
-        const meta = info.extmetadata || {};
-        const clean = value => value ? String(value.value || '').replace(/<[^>]*>/g,' ').replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').trim() : '';
-        return {url:info.thumburl,pageUrl:info.descriptionurl,author:clean(meta.Artist)||clean(meta.Credit)||'Wikimedia Commons contributor',license:clean(meta.LicenseShortName)||'See file page for licence',subject:article.title||destinationArticles[guide.slug]};
-      } catch (error) {
-        console.warn('[Roamwise] Landmark image unavailable for ' + guide.country,error);
-        return null;
+      const clean = value => value ? String(value.value || '').replace(/<[^>]*>/g,' ')
+        .replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').trim() : '';
+      const searches = [landmark, landmark + ' ' + (guide.country || '')];
+      for (const searchTerm of searches) {
+        try {
+          const params = new URLSearchParams({
+            action:'query', format:'json', origin:'*',
+            generator:'search', gsrsearch:'filetype:bitmap "' + searchTerm + '"',
+            gsrnamespace:'6', gsrlimit:'10',
+            prop:'imageinfo', iiprop:'url|extmetadata', iiurlwidth:'1200'
+          });
+          const response = await fetch('https://commons.wikimedia.org/w/api.php?' + params.toString());
+          if (!response.ok) continue;
+          const result = await response.json();
+          const pages = Object.values(result.query && result.query.pages || {});
+          const page = pages.find(item => item.imageinfo && item.imageinfo[0] &&
+            item.imageinfo[0].thumburl && item.imageinfo[0].descriptionurl);
+          if (!page) continue;
+          const info = page.imageinfo[0];
+          const meta = info.extmetadata || {};
+          return {
+            url:info.thumburl, pageUrl:info.descriptionurl,
+            author:clean(meta.Artist)||clean(meta.Credit)||'Wikimedia Commons contributor',
+            license:clean(meta.LicenseShortName)||'See file page for licence',
+            subject:landmark
+          };
+        } catch (error) {
+          console.warn('[Roamwise] Commons photo search failed for ' + (guide.country || slug), error);
+        }
       }
+      console.warn('[Roamwise] No landmark photo found for ' + (guide.country || slug));
+      return null;
     })();
-    destinationImageCache.set(guide.slug,task);
+    destinationImageCache.set(slug,task);
     return task;
   }
   function applyDestinationPhotos() {
