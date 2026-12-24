@@ -146,12 +146,120 @@
     </div><div class="footer-bottom"><span>© ${new Date().getFullYear()} Roamwise · Independent travel guide</span><span>Legal drafts require operator details and lawyer review before public launch.</span></div></footer>`;
   }
 
+  const destinationArticles = {
+    albania:'Berat Castle', andorra:'Grandvalira', austria:'Schönbrunn Palace', belgium:'Grand Place',
+    'bosnia-and-herzegovina':'Stari Most', bulgaria:'Rila Monastery', croatia:'Dubrovnik',
+    czechia:'Charles Bridge', denmark:'Nyhavn', estonia:'Tallinn Old Town', finland:'Helsinki Cathedral',
+    france:'Eiffel Tower', germany:'Neuschwanstein Castle', greece:'Acropolis of Athens',
+    hungary:'Hungarian Parliament Building', iceland:'Kirkjufell', ireland:'Cliffs of Moher',
+    italy:'Colosseum', latvia:'House of the Black Heads', lithuania:'Trakai Island Castle',
+    malta:'Valletta', montenegro:'Bay of Kotor', netherlands:'Kinderdijk',
+    'north-macedonia':'Church of St. John at Kaneo', norway:'Geirangerfjord', poland:'Wawel Castle',
+    portugal:'Belém Tower', romania:'Bran Castle', serbia:'Belgrade Fortress',
+    slovakia:'Bratislava Castle', slovenia:'Lake Bled', spain:'Sagrada Família 2026 completed exterior towers no construction crane',
+    sweden:'Gamla stan', switzerland:'Matterhorn', 'united-kingdom':'Tower Bridge',
+    turkey:'Hagia Sophia', turkiye:'Hagia Sophia', 'türkiye':'Hagia Sophia',
+    algeria:'Casbah of Algiers', egypt:'Great Pyramid of Giza', libya:'Leptis Magna',
+    mauritania:'Richat Structure', morocco:'Colourful blue alleyway in Chefchaouen', tunisia:'Amphitheatre of El Jem'
+  };
+  const destinationImageCache = new Map();
+  const featuredPhotoFiles = {
+    morocco: 'File:Blue alley in Chfchaouen.jpg',
+    spain: 'File:Sagrada Familia, December 2025, Day.jpg'
+  };
+  function destinationPhoto(guide) {
+    const ids = {spain:'photo-1539037116277-4db20889f2d4', portugal:'photo-1555881400-74d7acaacd8b',
+      morocco:'photo-1539020140153-e479b8c22e70', malta:'photo-1514222134-b57cbb8ce073',
+      italy:'photo-1516483638261-f4dbaf036963', france:'photo-1502602898657-3e91760cbb34',
+      croatia:'photo-1555990793-da11153b2473'};
+    const id = ids[guide.slug] || 'photo-1500530855697-b586d89ba3ee';
+    return 'https://images.unsplash.com/' + id + '?auto=format&fit=crop&w=1200&q=85';
+  }
+  function normalizedGuideSlug(guide) {
+    return String(guide && guide.slug || '').toLowerCase().normalize('NFD')
+      .replace(/[\\u0300-\\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+  }
+  async function resolveDestinationPhoto(guide) {
+    const slug = normalizedGuideSlug(guide);
+    const landmark = destinationArticles[slug] || destinationArticles[String(guide && guide.slug || '').toLowerCase()];
+    if (!guide || !slug || !landmark) return null;
+    if (destinationImageCache.has(slug)) return destinationImageCache.get(slug);
+    const task = (async () => {
+      const clean = value => value ? String(value.value || '').replace(/<[^>]*>/g,' ')
+        .replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').trim() : '';
+      const featuredTitle = featuredPhotoFiles[slug];
+      if (featuredTitle) {
+        try {
+          const params = new URLSearchParams({action:'query',format:'json',origin:'*',prop:'imageinfo',titles:featuredTitle,iiprop:'url|extmetadata',iiurlwidth:'1600'});
+          const response = await fetch('https://commons.wikimedia.org/w/api.php?' + params.toString());
+          if (response.ok) {
+            const result = await response.json();
+            const page = Object.values(result.query && result.query.pages || {}).find(item => item.imageinfo && item.imageinfo[0] && item.imageinfo[0].thumburl && item.imageinfo[0].descriptionurl);
+            if (page) {
+              const info = page.imageinfo[0], meta = info.extmetadata || {};
+              return {url:info.thumburl,pageUrl:info.descriptionurl,author:clean(meta.Artist)||clean(meta.Credit)||'Wikimedia Commons contributor',license:clean(meta.LicenseShortName)||'See file page for licence',subject:landmark};
+            }
+          }
+        } catch (error) {
+          console.warn('[Roamwise] Featured Commons photo lookup failed for ' + (guide.country || slug), error);
+        }
+      }
+      const searches = [landmark, landmark + ' ' + (guide.country || '')];
+      for (const searchTerm of searches) {
+        try {
+          const params = new URLSearchParams({
+            action:'query', format:'json', origin:'*',
+            generator:'search', gsrsearch:'filetype:bitmap "' + searchTerm + '"',
+            gsrnamespace:'6', gsrlimit:'10',
+            prop:'imageinfo', iiprop:'url|extmetadata', iiurlwidth:'1200'
+          });
+          const response = await fetch('https://commons.wikimedia.org/w/api.php?' + params.toString());
+          if (!response.ok) continue;
+          const result = await response.json();
+          const pages = Object.values(result.query && result.query.pages || {});
+          const page = pages.find(item => item.imageinfo && item.imageinfo[0] &&
+            item.imageinfo[0].thumburl && item.imageinfo[0].descriptionurl);
+          if (!page) continue;
+          const info = page.imageinfo[0];
+          const meta = info.extmetadata || {};
+          return {
+            url:info.thumburl, pageUrl:info.descriptionurl,
+            author:clean(meta.Artist)||clean(meta.Credit)||'Wikimedia Commons contributor',
+            license:clean(meta.LicenseShortName)||'See file page for licence',
+            subject:landmark
+          };
+        } catch (error) {
+          console.warn('[Roamwise] Commons photo search failed for ' + (guide.country || slug), error);
+        }
+      }
+      console.warn('[Roamwise] No landmark photo found for ' + (guide.country || slug));
+      return null;
+    })();
+    destinationImageCache.set(slug,task);
+    return task;
+  }
+  function applyDestinationPhotos() {
+    (state.guides || []).forEach(guide => resolveDestinationPhoto(guide).then(photo => {
+      if (!photo) return;
+      document.querySelectorAll('[data-guide-photo="' + CSS.escape(guide.slug) + '"]').forEach(node => {
+        node.style.setProperty('--guide-photo',"url('" + photo.url.replace(/'/g,'%27') + "')");
+        node.title = photo.subject + ' — ' + photo.author + ' (' + photo.license + '). Wikimedia Commons source.';
+      });
+      document.querySelectorAll('[data-guide-credit="' + CSS.escape(guide.slug) + '"]').forEach(node => {
+        node.href=photo.pageUrl; node.textContent='Photo: ' + photo.author + ' · ' + photo.license; node.hidden=false;
+      });
+    }));
+  }
+
   function card(guide) {
-    return `<button class="guide-card" data-guide="${escapeHtml(guide.slug)}" aria-label="Open ${escapeHtml(guide.country)} guide">
-      <div class="guide-card-top"><span class="flag">${escapeHtml(guide.flag)}</span><span class="region-pill">${escapeHtml(guide.region)}</span></div>
-      <h3>${escapeHtml(guide.country)}</h3><div class="guide-meta">Capital · ${escapeHtml(guide.capital)} &nbsp;·&nbsp; ${escapeHtml(guide.currency)}</div>
-      <p>${escapeHtml(guide.summary)}</p>
-      <div class="guide-card-foot"><span>${escapeHtml(guide.budgetLevel)} budget feel</span><span class="arrow">Explore ↗</span></div>
+    const photo = destinationPhoto(guide);
+    return `<button class="guide-card rw-photo-card" data-guide="${escapeHtml(guide.slug)}" aria-label="Open ${escapeHtml(guide.country)} guide" style="--guide-photo:url('${photo}')" data-guide-photo="${escapeHtml(guide.slug)}">
+      <span class="rw-card-image" role="img" aria-label="${escapeHtml(guide.country)} destination photograph"></span>
+      <span class="rw-card-shade"></span>
+      <span class="guide-card-top"><span class="flag">${escapeHtml(guide.flag)}</span><span class="region-pill">${escapeHtml(guide.region)}</span></span>
+      <span class="rw-card-content"><h3>${escapeHtml(guide.country)}</h3><span class="guide-meta">Capital · ${escapeHtml(guide.capital)} &nbsp;·&nbsp; ${escapeHtml(guide.currency)}</span>
+      <span class="rw-card-summary">${escapeHtml(guide.summary)}</span>
+      <span class="guide-card-foot"><span>${escapeHtml(guide.budgetLevel)} budget feel</span><span class="arrow">Explore ↗</span></span></span>
     </button>`;
   }
 
@@ -166,7 +274,7 @@
       <h1>Go further.<br><em>Spend less.</em></h1>
       <p class="hero-copy">Real-world country guides for curious backpackers. Discover routes, local food, low-cost transport and practical tips across Europe and North Africa.</p>
       <div class="hero-actions"><button class="btn btn-primary" data-nav="guides">Explore country guides ↗</button><button class="btn btn-light" data-action="signup">Create a free account</button></div>
-    </div><div class="hero-art"><div class="route-card"><div class="route-card-top"><span>Field notes · 01</span><span>Europe / Africa</span></div><div class="route-map">${mapArtwork()}</div><div class="route-card-bottom"><div><strong>Find your route.</strong><small>Spend on memories, not guesswork.</small></div><span>✦ ROAMWISE</span></div></div><div class="stamp">Travel<br>lighter<br>✦</div></div></div></section>
+    </div><div class="hero-art rw-hero-photo" role="img" aria-label="Scenic European coastal travel destination"><div class="rw-hero-photo-caption"><span>THE WORLD, WITHIN REACH</span><strong>Find your own way.</strong><small>Independent guides. Better journeys.</small></div><div class="stamp">Travel<br>lighter<br>✦</div></div></div></section>
     <div class="trust-row"><div class="trust-inner"><div class="trust-item"><span class="trust-icon">⌁</span>Independent country guides</div><div class="trust-item"><span class="trust-icon">€</span>Budget-first advice</div><div class="trust-item"><span class="trust-icon">↗</span>Practical transport tips</div><div class="trust-item"><span class="trust-icon">♡</span>Community supported</div></div></div>
     <section class="section"><div class="container"><div class="section-heading"><div><span class="section-kicker">Start somewhere</span><h2>Go where your budget takes you.</h2></div><p>Browse practical starting points for your next trip. Every guide helps you think about where to go, how to move around and where you can save.</p></div><div class="guide-grid">${picks.map(card).join('')}</div><div class="center-action"><button class="btn btn-ghost" data-nav="guides">See all ${state.guides.length} country guides →</button></div></div></section>
     <section class="section feature-band"><div class="container feature-layout"><div class="feature-visual"><div class="feature-path">${mapArtwork()}</div><div class="feature-note"><strong>Plan smart.</strong><small>Keep more of your travel fund for the moments that matter.</small></div></div><div class="feature-copy"><span class="section-kicker">The Roamwise method</span><h2>Less tourist trap.<br>More real travel.</h2><p>Good backpacking is not about cutting every corner. It is about knowing which costs are worth it, using local transport, staying flexible and spending with intention.</p><div class="feature-list"><div><span class="check">✓</span>Public transport before taxis</div><div><span class="check">✓</span>Local food and market finds</div><div><span class="check">✓</span>Free walks and natural sights</div><div><span class="check">✓</span>Checklists before you go</div></div></div></div></section>
@@ -185,7 +293,7 @@
     const guide = state.guides.find(g => g.slug === state.slug);
     if (!guide) return `<section class="section"><div class="container"><div class="empty-state"><h2>Guide not found</h2><button class="btn btn-primary" data-nav="guides">Back to guides</button></div></div></section>`;
     const official = safeUrl(guide.officialUrl); const advisory = safeUrl(guide.advisoryUrl);
-    return `<section class="detail-hero"><div class="container"><div class="detail-top"><button class="back-link" data-nav="guides">← All country guides</button></div><span class="flag">${escapeHtml(guide.flag)}</span><h1>${escapeHtml(guide.country)}</h1><p>${escapeHtml(guide.summary)}</p><div class="detail-meta"><span>Capital · ${escapeHtml(guide.capital)}</span><span>${escapeHtml(guide.currency)}</span><span>${escapeHtml(guide.languages)}</span><span>Budget feel · ${escapeHtml(guide.budgetLevel)}</span></div></div></section>
+    return `<section class="detail-hero rw-detail-photo" style="--guide-photo:url('${destinationPhoto(guide)}')" data-guide-photo="${escapeHtml(guide.slug)}"><div class="rw-detail-overlay"></div><div class="container rw-detail-content"><div class="detail-top"><button class="back-link" data-nav="guides">← All country guides</button></div><span class="flag">${escapeHtml(guide.flag)}</span><h1>${escapeHtml(guide.country)}</h1><p>${escapeHtml(guide.summary)}</p><div class="detail-meta"><span>Capital · ${escapeHtml(guide.capital)}</span><span>${escapeHtml(guide.currency)}</span><span>${escapeHtml(guide.languages)}</span><span>Budget feel · ${escapeHtml(guide.budgetLevel)}</span></div><a class="rw-photo-credit" data-guide-credit="${escapeHtml(guide.slug)}" target="_blank" rel="noopener noreferrer" hidden></a></div></section>
       <section class="section-tight"><div class="container"><div class="detail-layout"><div><article class="detail-section"><h2>Places worth building around</h2><ul>${(guide.highlights || []).map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ul></article><article class="detail-section"><h2>Getting around without overspending</h2><p>${escapeHtml(guide.transport)}</p></article><article class="detail-section"><h2>Eat well for less</h2><p>${escapeHtml(guide.food)}</p></article><article class="detail-section"><h2>Frugal traveller playbook</h2><ul>${(guide.frugalTips || []).map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ul></article><article class="detail-section"><h2>When to go</h2><p>${escapeHtml(guide.bestSeason)}</p></article><article class="detail-section"><h2>Safety and local checks</h2><p>${escapeHtml(guide.safety)}</p></article></div>
       <aside class="detail-sidebar"><h3>Before you book</h3>${official ? `<a href="${escapeHtml(official)}" target="_blank" rel="noopener">Tourism information ↗</a>` : ''}${advisory ? `<a href="${escapeHtml(advisory)}" target="_blank" rel="noopener">Government travel advice ↗</a>` : '<a href="https://www.gov.uk/foreign-travel-advice" target="_blank" rel="noopener">Government travel advice ↗</a>'}<a href="https://europa.eu/youreurope/citizens/travel/entry-exit/non-eu-nationals/" target="_blank" rel="noopener">EU entry and document guidance ↗</a><hr class="soft"><strong class="tiny-strong">Guide edition: 23 Dec 2026</strong><p class="disclaimer">This is a planning overview, not live pricing, a visa determination or a safety guarantee. Entry rules depend on your passport and circumstances. Check your own government's advice, official immigration sources, transport operators and local alerts immediately before travel.</p><button class="btn btn-primary full-width btn-spaced-top" data-plan-country="${escapeHtml(guide.slug)}">Plan a trip here ↗</button><button class="btn btn-light full-width btn-spaced-top" data-nav="guides">Explore another country</button></aside></div>${regionalRoutePreview(guide)}${costOfLivingPanel(guide.slug)}</div></section>`;
   }
@@ -610,6 +718,7 @@
     const pages={guides:guidesPage,guide:guidePage,leaderboard:leaderboardPage,'route-reviews':routeReviewsPage,account:accountPage,admin:adminPage,support:supportPage,planner:plannerPage,contact:contactPage,forum:forumPage,thread:forumThreadPage,report:reportPage,sitemap:sitemapPage,privacy:privacyPage,terms:termsPage,cookies:cookiesPage,disclaimer:disclaimerPage,'community-guidelines':communityGuidelinesPage};
     const page=(pages[state.page]||homePage)();
     app.innerHTML = `<a class="skip-link" href="#main-content">Skip to content</a>${header()}<main id="main-content" tabindex="-1">${page}</main>${footer()}${renderModal()}<div id="print-report" class="report-print"></div>`;
+    applyDestinationPhotos();
     if(state.page==='guide'&&state.slug&&!state.costDatasets.some(item=>item.countrySlug===state.slug))loadPublicCountryCosts(state.slug);
     if(state.page==='planner'&&state.user&&userHasFullAccess()){const slug=state.plannerPrefill||state.guides[0]?.slug;if(slug&&!state.costDatasets.some(item=>item.countrySlug===slug))loadPublishedCosts(slug);}
     const pageTitles={home:'Roamwise — Go further. Spend less.',guides:'Country guides · Roamwise',forum:'Backpacker community · Roamwise',contact:'Contact · Roamwise',privacy:'Privacy notice · Roamwise',terms:'Terms of use · Roamwise',cookies:'Cookie policy · Roamwise',disclaimer:'Travel disclaimer · Roamwise',sitemap:'Site map · Roamwise',leaderboard:'Traveller leaderboard · Roamwise','route-reviews':'Route reviews · Roamwise'};
