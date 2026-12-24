@@ -146,26 +146,76 @@
     </div><div class="footer-bottom"><span>© ${new Date().getFullYear()} Roamwise · Independent travel guide</span><span>Legal drafts require operator details and lawyer review before public launch.</span></div></footer>`;
   }
 
-  const destinationPhotos = {
-    spain: 'photo-1539037116277-4db20889f2d4',
-    portugal: 'photo-1555881400-74d7acaacd8b',
-    morocco: 'photo-1539020140153-e479b8c22e70',
-    albania: 'photo-1533104816931-20fa691ff6ca',
-    malta: 'photo-1514222134-b57cbb8ce073',
-    italy: 'photo-1516483638261-f4dbaf036963',
-    france: 'photo-1502602898657-3e91760cbb34',
-    greece: 'photo-1533104816931-20fa691ff6ca',
-    croatia: 'photo-1555990793-da11153b2473',
-    turkey: 'photo-1524231757912-21f4fe3a7200'
+  const destinationArticles = {
+    albania:'Berat', andorra:'Grandvalira', austria:'Schönbrunn Palace', belgium:'Grand Place',
+    'bosnia-and-herzegovina':'Stari Most', bulgaria:'Rila Monastery', croatia:'Dubrovnik',
+    czechia:'Charles Bridge', denmark:'Nyhavn', estonia:'Tallinn Old Town', finland:'Helsinki Cathedral',
+    france:'Eiffel Tower', germany:'Neuschwanstein Castle', greece:'Acropolis of Athens',
+    hungary:'Hungarian Parliament Building', iceland:'Kirkjufell', ireland:'Cliffs of Moher',
+    italy:'Colosseum', latvia:'House of the Black Heads', lithuania:'Trakai Island Castle',
+    malta:'Valletta', montenegro:'Bay of Kotor', netherlands:'Kinderdijk',
+    'north-macedonia':'Church of St. John at Kaneo', norway:'Geirangerfjord', poland:'Wawel Castle',
+    portugal:'Belém Tower', romania:'Bran Castle', serbia:'Belgrade Fortress',
+    slovakia:'Bratislava Castle', slovenia:'Lake Bled', spain:'Sagrada Família',
+    sweden:'Gamla stan', switzerland:'Matterhorn', 'united-kingdom':'Tower Bridge',
+    turkey:'Hagia Sophia', türkiye:'Hagia Sophia', algeria:'Casbah of Algiers',
+    egypt:'Great Pyramid of Giza', libya:'Leptis Magna', mauritania:'Richat Structure',
+    morocco:'Hassan II Mosque', tunisia:'Amphitheatre of El Jem'
   };
+  const destinationImageCache = new Map();
   function destinationPhoto(guide) {
-    const id = destinationPhotos[guide.slug] || 'photo-1500530855697-b586d89ba3ee';
-    return `https://images.unsplash.com/${id}?auto=format&fit=crop&w=1200&q=85`;
+    const ids = {spain:'photo-1539037116277-4db20889f2d4', portugal:'photo-1555881400-74d7acaacd8b',
+      morocco:'photo-1539020140153-e479b8c22e70', malta:'photo-1514222134-b57cbb8ce073',
+      italy:'photo-1516483638261-f4dbaf036963', france:'photo-1502602898657-3e91760cbb34',
+      croatia:'photo-1555990793-da11153b2473'};
+    const id = ids[guide.slug] || 'photo-1500530855697-b586d89ba3ee';
+    return 'https://images.unsplash.com/' + id + '?auto=format&fit=crop&w=1200&q=85';
+  }
+  async function resolveDestinationPhoto(guide) {
+    if (!guide || !guide.slug || !destinationArticles[guide.slug]) return null;
+    if (destinationImageCache.has(guide.slug)) return destinationImageCache.get(guide.slug);
+    const task = (async () => {
+      try {
+        const url = 'https://en.wikipedia.org/api/rest_v1/page/summary/' + encodeURIComponent(destinationArticles[guide.slug]);
+        const response = await fetch(url, {headers:{Accept:'application/json'}});
+        if (!response.ok) throw new Error('Article lookup failed');
+        const article = await response.json();
+        if (!article.thumbnail || !article.thumbnail.source) throw new Error('No landmark thumbnail');
+        const fileName = decodeURIComponent(article.thumbnail.source.split('/').pop().split('?')[0]);
+        const params = new URLSearchParams({action:'query',format:'json',origin:'*',prop:'imageinfo',titles:'File:' + fileName,iiprop:'url|extmetadata'});
+        const metaResponse = await fetch('https://commons.wikimedia.org/w/api.php?' + params.toString());
+        if (!metaResponse.ok) throw new Error('Commons metadata lookup failed');
+        const result = await metaResponse.json();
+        const page = Object.values(result.query.pages || {})[0];
+        const info = page && page.imageinfo && page.imageinfo[0];
+        if (!info || !info.thumburl || !info.descriptionurl) throw new Error('No attributed image');
+        const meta = info.extmetadata || {};
+        const clean = value => value ? String(value.value || '').replace(/<[^>]*>/g,' ').replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').trim() : '';
+        return {url:info.thumburl,pageUrl:info.descriptionurl,author:clean(meta.Artist)||clean(meta.Credit)||'Wikimedia Commons contributor',license:clean(meta.LicenseShortName)||'See file page for licence',subject:article.title||destinationArticles[guide.slug]};
+      } catch (error) {
+        console.warn('[Roamwise] Landmark image unavailable for ' + guide.country,error);
+        return null;
+      }
+    })();
+    destinationImageCache.set(guide.slug,task);
+    return task;
+  }
+  function applyDestinationPhotos() {
+    (state.guides || []).forEach(guide => resolveDestinationPhoto(guide).then(photo => {
+      if (!photo) return;
+      document.querySelectorAll('[data-guide-photo="' + CSS.escape(guide.slug) + '"]').forEach(node => {
+        node.style.setProperty('--guide-photo',"url('" + photo.url.replace(/'/g,'%27') + "')");
+        node.title = photo.subject + ' — ' + photo.author + ' (' + photo.license + '). Wikimedia Commons source.';
+      });
+      document.querySelectorAll('[data-guide-credit="' + CSS.escape(guide.slug) + '"]').forEach(node => {
+        node.href=photo.pageUrl; node.textContent='Photo: ' + photo.author + ' · ' + photo.license; node.hidden=false;
+      });
+    }));
   }
 
   function card(guide) {
     const photo = destinationPhoto(guide);
-    return `<button class="guide-card rw-photo-card" data-guide="${escapeHtml(guide.slug)}" aria-label="Open ${escapeHtml(guide.country)} guide" style="--guide-photo:url('${photo}')">
+    return `<button class="guide-card rw-photo-card" data-guide="${escapeHtml(guide.slug)}" aria-label="Open ${escapeHtml(guide.country)} guide" style="--guide-photo:url('${photo}')" data-guide-photo="${escapeHtml(guide.slug)}">
       <span class="rw-card-image" role="img" aria-label="${escapeHtml(guide.country)} destination photograph"></span>
       <span class="rw-card-shade"></span>
       <span class="guide-card-top"><span class="flag">${escapeHtml(guide.flag)}</span><span class="region-pill">${escapeHtml(guide.region)}</span></span>
@@ -205,7 +255,7 @@
     const guide = state.guides.find(g => g.slug === state.slug);
     if (!guide) return `<section class="section"><div class="container"><div class="empty-state"><h2>Guide not found</h2><button class="btn btn-primary" data-nav="guides">Back to guides</button></div></div></section>`;
     const official = safeUrl(guide.officialUrl); const advisory = safeUrl(guide.advisoryUrl);
-    return `<section class="detail-hero rw-detail-photo" style="--guide-photo:url('${destinationPhoto(guide)}')"><div class="rw-detail-overlay"></div><div class="container rw-detail-content"><div class="detail-top"><button class="back-link" data-nav="guides">← All country guides</button></div><span class="flag">${escapeHtml(guide.flag)}</span><h1>${escapeHtml(guide.country)}</h1><p>${escapeHtml(guide.summary)}</p><div class="detail-meta"><span>Capital · ${escapeHtml(guide.capital)}</span><span>${escapeHtml(guide.currency)}</span><span>${escapeHtml(guide.languages)}</span><span>Budget feel · ${escapeHtml(guide.budgetLevel)}</span></div></div></section>
+    return `<section class="detail-hero rw-detail-photo" style="--guide-photo:url('${destinationPhoto(guide)}')" data-guide-photo="${escapeHtml(guide.slug)}"><div class="rw-detail-overlay"></div><div class="container rw-detail-content"><div class="detail-top"><button class="back-link" data-nav="guides">← All country guides</button></div><span class="flag">${escapeHtml(guide.flag)}</span><h1>${escapeHtml(guide.country)}</h1><p>${escapeHtml(guide.summary)}</p><div class="detail-meta"><span>Capital · ${escapeHtml(guide.capital)}</span><span>${escapeHtml(guide.currency)}</span><span>${escapeHtml(guide.languages)}</span><span>Budget feel · ${escapeHtml(guide.budgetLevel)}</span></div></div></section>
       <section class="section-tight"><div class="container"><div class="detail-layout"><div><article class="detail-section"><h2>Places worth building around</h2><ul>${(guide.highlights || []).map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ul></article><article class="detail-section"><h2>Getting around without overspending</h2><p>${escapeHtml(guide.transport)}</p></article><article class="detail-section"><h2>Eat well for less</h2><p>${escapeHtml(guide.food)}</p></article><article class="detail-section"><h2>Frugal traveller playbook</h2><ul>${(guide.frugalTips || []).map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ul></article><article class="detail-section"><h2>When to go</h2><p>${escapeHtml(guide.bestSeason)}</p></article><article class="detail-section"><h2>Safety and local checks</h2><p>${escapeHtml(guide.safety)}</p></article></div>
       <aside class="detail-sidebar"><h3>Before you book</h3>${official ? `<a href="${escapeHtml(official)}" target="_blank" rel="noopener">Tourism information ↗</a>` : ''}${advisory ? `<a href="${escapeHtml(advisory)}" target="_blank" rel="noopener">Government travel advice ↗</a>` : '<a href="https://www.gov.uk/foreign-travel-advice" target="_blank" rel="noopener">Government travel advice ↗</a>'}<a href="https://europa.eu/youreurope/citizens/travel/entry-exit/non-eu-nationals/" target="_blank" rel="noopener">EU entry and document guidance ↗</a><hr class="soft"><strong class="tiny-strong">Guide edition: 23 Dec 2026</strong><p class="disclaimer">This is a planning overview, not live pricing, a visa determination or a safety guarantee. Entry rules depend on your passport and circumstances. Check your own government's advice, official immigration sources, transport operators and local alerts immediately before travel.</p><button class="btn btn-primary full-width btn-spaced-top" data-plan-country="${escapeHtml(guide.slug)}">Plan a trip here ↗</button><button class="btn btn-light full-width btn-spaced-top" data-nav="guides">Explore another country</button></aside></div>${regionalRoutePreview(guide)}${costOfLivingPanel(guide.slug)}</div></section>`;
   }
