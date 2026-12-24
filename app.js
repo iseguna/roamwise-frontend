@@ -146,12 +146,32 @@
     </div><div class="footer-bottom"><span>© ${new Date().getFullYear()} Roamwise · Independent travel guide</span><span>Legal drafts require operator details and lawyer review before public launch.</span></div></footer>`;
   }
 
+  const destinationPhotos = {
+    spain: 'photo-1539037116277-4db20889f2d4',
+    portugal: 'photo-1555881400-74d7acaacd8b',
+    morocco: 'photo-1539020140153-e479b8c22e70',
+    albania: 'photo-1533104816931-20fa691ff6ca',
+    malta: 'photo-1514222134-b57cbb8ce073',
+    italy: 'photo-1516483638261-f4dbaf036963',
+    france: 'photo-1502602898657-3e91760cbb34',
+    greece: 'photo-1533104816931-20fa691ff6ca',
+    croatia: 'photo-1555990793-da11153b2473',
+    turkey: 'photo-1524231757912-21f4fe3a7200'
+  };
+  function destinationPhoto(guide) {
+    const id = destinationPhotos[guide.slug] || 'photo-1500530855697-b586d89ba3ee';
+    return `https://images.unsplash.com/${id}?auto=format&fit=crop&w=1200&q=85`;
+  }
+
   function card(guide) {
-    return `<button class="guide-card" data-guide="${escapeHtml(guide.slug)}" aria-label="Open ${escapeHtml(guide.country)} guide">
-      <div class="guide-card-top"><span class="flag">${escapeHtml(guide.flag)}</span><span class="region-pill">${escapeHtml(guide.region)}</span></div>
-      <h3>${escapeHtml(guide.country)}</h3><div class="guide-meta">Capital · ${escapeHtml(guide.capital)} &nbsp;·&nbsp; ${escapeHtml(guide.currency)}</div>
-      <p>${escapeHtml(guide.summary)}</p>
-      <div class="guide-card-foot"><span>${escapeHtml(guide.budgetLevel)} budget feel</span><span class="arrow">Explore ↗</span></div>
+    const photo = destinationPhoto(guide);
+    return `<button class="guide-card rw-photo-card" data-guide="${escapeHtml(guide.slug)}" aria-label="Open ${escapeHtml(guide.country)} guide" style="--guide-photo:url('${photo}')">
+      <span class="rw-card-image" role="img" aria-label="${escapeHtml(guide.country)} destination photograph"></span>
+      <span class="rw-card-shade"></span>
+      <span class="guide-card-top"><span class="flag">${escapeHtml(guide.flag)}</span><span class="region-pill">${escapeHtml(guide.region)}</span></span>
+      <span class="rw-card-content"><h3>${escapeHtml(guide.country)}</h3><span class="guide-meta">Capital · ${escapeHtml(guide.capital)} &nbsp;·&nbsp; ${escapeHtml(guide.currency)}</span>
+      <span class="rw-card-summary">${escapeHtml(guide.summary)}</span>
+      <span class="guide-card-foot"><span>${escapeHtml(guide.budgetLevel)} budget feel</span><span class="arrow">Explore ↗</span></span></span>
     </button>`;
   }
 
@@ -166,7 +186,7 @@
       <h1>Go further.<br><em>Spend less.</em></h1>
       <p class="hero-copy">Real-world country guides for curious backpackers. Discover routes, local food, low-cost transport and practical tips across Europe and North Africa.</p>
       <div class="hero-actions"><button class="btn btn-primary" data-nav="guides">Explore country guides ↗</button><button class="btn btn-light" data-action="signup">Create a free account</button></div>
-    </div><div class="hero-art"><div class="route-card"><div class="route-card-top"><span>Field notes · 01</span><span>Europe / Africa</span></div><div class="route-map">${mapArtwork()}</div><div class="route-card-bottom"><div><strong>Find your route.</strong><small>Spend on memories, not guesswork.</small></div><span>✦ ROAMWISE</span></div></div><div class="stamp">Travel<br>lighter<br>✦</div></div></div></section>
+    </div><div class="hero-art rw-hero-photo" role="img" aria-label="Scenic European coastal travel destination"><div class="rw-hero-photo-caption"><span>THE WORLD, WITHIN REACH</span><strong>Find your own way.</strong><small>Independent guides. Better journeys.</small></div><div class="stamp">Travel<br>lighter<br>✦</div></div></div></section>
     <div class="trust-row"><div class="trust-inner"><div class="trust-item"><span class="trust-icon">⌁</span>Independent country guides</div><div class="trust-item"><span class="trust-icon">€</span>Budget-first advice</div><div class="trust-item"><span class="trust-icon">↗</span>Practical transport tips</div><div class="trust-item"><span class="trust-icon">♡</span>Community supported</div></div></div>
     <section class="section"><div class="container"><div class="section-heading"><div><span class="section-kicker">Start somewhere</span><h2>Go where your budget takes you.</h2></div><p>Browse practical starting points for your next trip. Every guide helps you think about where to go, how to move around and where you can save.</p></div><div class="guide-grid">${picks.map(card).join('')}</div><div class="center-action"><button class="btn btn-ghost" data-nav="guides">See all ${state.guides.length} country guides →</button></div></div></section>
     <section class="section feature-band"><div class="container feature-layout"><div class="feature-visual"><div class="feature-path">${mapArtwork()}</div><div class="feature-note"><strong>Plan smart.</strong><small>Keep more of your travel fund for the moments that matter.</small></div></div><div class="feature-copy"><span class="section-kicker">The Roamwise method</span><h2>Less tourist trap.<br>More real travel.</h2><p>Good backpacking is not about cutting every corner. It is about knowing which costs are worth it, using local transport, staying flexible and spending with intention.</p><div class="feature-list"><div><span class="check">✓</span>Public transport before taxis</div><div><span class="check">✓</span>Local food and market finds</div><div><span class="check">✓</span>Free walks and natural sights</div><div><span class="check">✓</span>Checklists before you go</div></div></div></div></section>
@@ -185,7 +205,7 @@
     const guide = state.guides.find(g => g.slug === state.slug);
     if (!guide) return `<section class="section"><div class="container"><div class="empty-state"><h2>Guide not found</h2><button class="btn btn-primary" data-nav="guides">Back to guides</button></div></div></section>`;
     const official = safeUrl(guide.officialUrl); const advisory = safeUrl(guide.advisoryUrl);
-    return `<section class="detail-hero"><div class="container"><div class="detail-top"><button class="back-link" data-nav="guides">← All country guides</button></div><span class="flag">${escapeHtml(guide.flag)}</span><h1>${escapeHtml(guide.country)}</h1><p>${escapeHtml(guide.summary)}</p><div class="detail-meta"><span>Capital · ${escapeHtml(guide.capital)}</span><span>${escapeHtml(guide.currency)}</span><span>${escapeHtml(guide.languages)}</span><span>Budget feel · ${escapeHtml(guide.budgetLevel)}</span></div></div></section>
+    return `<section class="detail-hero rw-detail-photo" style="--guide-photo:url('${destinationPhoto(guide)}')"><div class="rw-detail-overlay"></div><div class="container rw-detail-content"><div class="detail-top"><button class="back-link" data-nav="guides">← All country guides</button></div><span class="flag">${escapeHtml(guide.flag)}</span><h1>${escapeHtml(guide.country)}</h1><p>${escapeHtml(guide.summary)}</p><div class="detail-meta"><span>Capital · ${escapeHtml(guide.capital)}</span><span>${escapeHtml(guide.currency)}</span><span>${escapeHtml(guide.languages)}</span><span>Budget feel · ${escapeHtml(guide.budgetLevel)}</span></div></div></section>
       <section class="section-tight"><div class="container"><div class="detail-layout"><div><article class="detail-section"><h2>Places worth building around</h2><ul>${(guide.highlights || []).map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ul></article><article class="detail-section"><h2>Getting around without overspending</h2><p>${escapeHtml(guide.transport)}</p></article><article class="detail-section"><h2>Eat well for less</h2><p>${escapeHtml(guide.food)}</p></article><article class="detail-section"><h2>Frugal traveller playbook</h2><ul>${(guide.frugalTips || []).map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ul></article><article class="detail-section"><h2>When to go</h2><p>${escapeHtml(guide.bestSeason)}</p></article><article class="detail-section"><h2>Safety and local checks</h2><p>${escapeHtml(guide.safety)}</p></article></div>
       <aside class="detail-sidebar"><h3>Before you book</h3>${official ? `<a href="${escapeHtml(official)}" target="_blank" rel="noopener">Tourism information ↗</a>` : ''}${advisory ? `<a href="${escapeHtml(advisory)}" target="_blank" rel="noopener">Government travel advice ↗</a>` : '<a href="https://www.gov.uk/foreign-travel-advice" target="_blank" rel="noopener">Government travel advice ↗</a>'}<a href="https://europa.eu/youreurope/citizens/travel/entry-exit/non-eu-nationals/" target="_blank" rel="noopener">EU entry and document guidance ↗</a><hr class="soft"><strong class="tiny-strong">Guide edition: 23 Dec 2026</strong><p class="disclaimer">This is a planning overview, not live pricing, a visa determination or a safety guarantee. Entry rules depend on your passport and circumstances. Check your own government's advice, official immigration sources, transport operators and local alerts immediately before travel.</p><button class="btn btn-primary full-width btn-spaced-top" data-plan-country="${escapeHtml(guide.slug)}">Plan a trip here ↗</button><button class="btn btn-light full-width btn-spaced-top" data-nav="guides">Explore another country</button></aside></div>${regionalRoutePreview(guide)}${costOfLivingPanel(guide.slug)}</div></section>`;
   }
